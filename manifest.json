@@ -1,0 +1,12 @@
+{
+  "name": "Minha Ficha",
+  "version": "1.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "Minha Ficha",
+    "icon": "/icon.svg",
+    "popover": "/index.html",
+    "width": 440,
+    "height": 620
+  }
+}

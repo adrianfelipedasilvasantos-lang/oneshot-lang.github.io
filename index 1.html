@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha ficha</title>
+<style>
+:root{--bg:#0b1220;--panel:#121a2b;--line:#2a3652;--text:#e9e6dc;--muted:#8d97ab;--gold:#c8aa6e;--bad:#e07a6f}
+@media (prefers-color-scheme:light){:root{--bg:#f5f0e2;--panel:#fffaf0;--line:#d8cba8;--text:#1d2433;--muted:#6b6a5e;--gold:#8a6a1f;--bad:#b3392d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:12px 12px 0}
+#name{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:var(--gold);font:600 24px/1.2 Palatino,"Palatino Linotype","Book Antiqua",Georgia,serif;padding:2px 0 8px;border-radius:0}
+#tabs{display:flex;gap:2px;overflow-x:auto;padding:6px 8px 0;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tab{flex:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 10px;font:inherit;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--gold);border-bottom-color:var(--gold);font-weight:600}
+#bar{display:flex;gap:8px;align-items:center;padding:10px 12px 0}
+#title{flex:1;min-width:0;background:none;border:0;border-bottom:1px dashed var(--line);color:var(--text);font:600 16px/1.3 inherit;font-family:inherit;padding:3px 0;border-radius:0}
+.ghost{background:none;border:1px solid var(--line);color:var(--muted);padding:6px 10px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer}
+.ghost:hover:not(:disabled){color:var(--text);border-color:var(--muted)}
+.ghost:disabled{opacity:.4;cursor:default}
+textarea{flex:1;min-height:0;width:100%;margin:0;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;line-height:1.55;resize:none}
+#text{margin:10px 12px;width:calc(100% - 24px)}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+footer{display:flex;justify-content:space-between;align-items:center;padding:0 12px 10px;color:var(--muted);font-size:13px}
+#status.bad{color:var(--bad)}
+#bk{position:fixed;inset:0;z-index:5;background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:10px}
+#bk p{margin:0;color:var(--muted);font-size:13px}
+#bk .row{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<header><input id="name" aria-label="Nome do personagem" placeholder="Nome do personagem"></header>
+<nav id="tabs" aria-label="Seções da ficha"></nav>
+<div id="bar">
+  <input id="title" aria-label="Nome da aba" placeholder="Nome da aba">
+  <button id="del" class="ghost">Excluir aba</button>
+</div>
+<textarea id="text" aria-label="Conteúdo da aba" spellcheck="false" placeholder="Escreva aqui…"></textarea>
+<footer><span id="status">Salvo</span><button id="open" class="ghost">Backup</button></footer>
+
+<section id="bk" hidden>
+  <p>Copie este texto para guardar sua ficha. Para restaurar, cole um backup aqui e toque em Restaurar.</p>
+  <textarea id="bkText" spellcheck="false"></textarea>
+  <div class="row">
+    <button id="bkCopy" class="ghost">Copiar</button>
+    <button id="bkLoad" class="ghost">Restaurar</button>
+    <button id="bkClose" class="ghost">Fechar</button>
+  </div>
+  <p id="bkMsg"></p>
+</section>
+
+<script>
+(function(){
+var KEY='ficha-shun-v1';
+var $=function(s){return document.querySelector(s)};
+var T=function(title,text){return {title:title,text:text}};
+
+function defaults(){return {name:'Shun',active:0,tabs:[
+T('Perfil',`Nvl: 6
+Nome: Shun
+Raça: Vastaya (Ktsune)
+Classe: Combatente`),
+T('Status',`HP: 75/75
+Agilidade 2
+Força 1
+Carisma 0
+Intelecto 0
+Vigor 0`),
+T('Perícias de status',`Força: Combate corpo a corpo +5
+Agilidade: Furtividade +5`),
+T('Perícias universais',`Conhecimento Espiritual +7
+Acrobacia +15
+Sexto Sentido +6
+Percepção +2 (perícia de raça)
+Axioma trovão +10
+Defesa natural +5
+Sobrevivência +3
+Persuasão +1
+Artesão hextec +1
+Pontaria +2
+Arquitetura +3
+Sorte +1`),
+T('Habilidades físicas',`Parkour: O usuário é incapaz de bloquear ou contra atacar, entretanto, suas reações de esquivas, passam de -> Defesa natural, para -> Testes de acrobacia. Caso o alvo não possa realizar um movimento acrobático, o mesmo soma seus pontos de acrobacia como armadura física adicional.
+
+Salto de fé: Estar um nível a cima (elevação) e realizar um golpe, causa 2D extra de dano, anulando o eventual dano de queda. (Acrobacia, Padrão)`),
+T('Habilidades mágicas',`SOMENTE 3 USOS DE MAGIAS POR CENA
+
+Visão espiritual: Visualiza inconsistências mágicas no oponente, somando +4 de dano ao proximo golpe (seja seu ou de um aliado) -> Habilidade padrão
+
+Embuir: O usuário envolve seu equipamento em magia axioma, adicionando 1D6+2 de dano elemental (Trovão) por 1d4 turnos ao equipamento usado. (Habilidade de classe Combatente)
+
+Choque direcional: Um choque direcional ou um golpe de choque 1D4 + intelecto.
+
+Em Rítmo: O usuário se alinha com a magia axioma do trovão, adicionando rítimo de luta: Ganha +2 em reflexos rápidos +1 reação por 1D4+2 turnos (Habilidade de classe combatente)
+
+Conjuração axioma: Cria uma ferramenta a sua escolha apenas podendo ser empunhada pelo usuário por 1D4 turnos. O equipamento causa: 1D12+axioma de dano.
+Para equipamentos que fazem uso de munição, caso o usuário não possua, é necessário uma segunda ativação da habilidade e caso seja um item de propriedade mágica como orbes ou cajados, o mesmo soma seu bônus de axioma como dano final em magias.(Axioma, padrão)`),
+T('Armas',`Adaga Shalicar
+Nvl:2
+Raridade: lendário
+Dano: 1D12+6
+
+Habilidade
+Ponto de Ignição: Ativa, criando um ponto de ignição no tempo. Com o avançar das rodadas (2 Rodadas), ao ativar a habilidade, volta no tempo (com os exatos mesmos status). -> Essa habilidade vai evoluir com base no seu nível.
+
+Wind Helm
+Nvl:1
+Raridade: Lendário
+Dano: 1D12+6
+
+Habilidade
+Acerto Garantido: Uma vez por cena, um de seus disparos (A escolha do usuário) se torna garantido (Exceto por Bloqueios, Coberturas ou defesas)
+
+COLAR CORUJA
+8 PENAS
+3 GARRAS
+3 DENTES`),
+T('Itens',`39 moedas de ouro
+
+Pele de lobo "símbolo de proteção"
+
+Mapa e lupa
+
+Mapa estrelas
+
+Cantil
+
+3 dentes (lobo) "mundano"
+
+Orb Azul "épico"
+
+Mochila: mais 6 slots (armas/armadura)
+
+1º 2 pedras
+2º 1 poções verde
+3º Fio Lâmina Foice comum
+4º
+5º Aljava 4flechas
+6º Espada 1d6`),
+T('Anotações','')
+]}}
+
+function clean(s){
+  if(!s||!Array.isArray(s.tabs))return null;
+  var tabs=s.tabs.filter(function(t){return t&&typeof t==='object'}).map(function(t){
+    return {title:String(t.title==null?'':t.title),text:String(t.text==null?'':t.text)};
+  });
+  if(!tabs.length)return null;
+  var a=Number.isInteger(s.active)?Math.min(Math.max(s.active,0),tabs.length-1):0;
+  return {name:String(s.name==null?'':s.name),active:a,tabs:tabs};
+}
+function load(){
+  try{var c=clean(JSON.parse(localStorage.getItem(KEY)));if(c)return c}catch(e){}
+  return defaults();
+}
+
+var state=load(), timer, armed=false, armTimer;
+var st=$('#status');
+
+function setStatus(m,bad){st.textContent=m;st.className=bad?'bad':''}
+function save(){
+  clearTimeout(timer);
+  try{localStorage.setItem(KEY,JSON.stringify(state));setStatus('Salvo')}
+  catch(e){setStatus('Não foi possível salvar neste navegador. Use o Backup.',true)}
+}
+function queueSave(){setStatus('Salvando…');clearTimeout(timer);timer=setTimeout(save,400)}
+function disarm(){armed=false;clearTimeout(armTimer);$('#del').textContent='Excluir aba'}
+
+function render(){
+  var bar=$('#tabs');bar.innerHTML='';
+  state.tabs.forEach(function(t,i){
+    var b=document.createElement('button');
+    b.className='tab'+(i===state.active?' on':'');
+    b.textContent=t.title||'Sem nome';
+    if(i===state.active)b.setAttribute('aria-current','true');
+    b.onclick=function(){disarm();state.active=i;render();queueSave()};
+    bar.appendChild(b);
+  });
+  var add=document.createElement('button');
+  add.className='tab';add.textContent='+ Nova aba';
+  add.onclick=function(){
+    state.tabs.push(T('Nova aba',''));state.active=state.tabs.length-1;
+    render();queueSave();$('#title').focus();$('#title').select();
+  };
+  bar.appendChild(add);
+  var cur=state.tabs[state.active];
+  $('#name').value=state.name;
+  $('#title').value=cur.title;
+  $('#text').value=cur.text;
+  $('#del').disabled=state.tabs.length<2;
+  var on=bar.children[state.active];
+  if(on&&on.scrollIntoView)on.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+
+$('#name').oninput=function(e){state.name=e.target.value;queueSave()};
+$('#title').oninput=function(e){
+  state.tabs[state.active].title=e.target.value;
+  $('#tabs').children[state.active].textContent=e.target.value||'Sem nome';
+  queueSave();
+};
+$('#text').oninput=function(e){state.tabs[state.active].text=e.target.value;queueSave()};
+
+$('#del').onclick=function(){
+  if(state.tabs.length<2)return;
+  if(!armed){armed=true;$('#del').textContent='Confirmar exclusão';armTimer=setTimeout(disarm,3000);return}
+  disarm();
+  state.tabs.splice(state.active,1);
+  state.active=Math.min(state.active,state.tabs.length-1);
+  render();queueSave();
+};
+
+function msg(m){$('#bkMsg').textContent=m}
+$('#open').onclick=function(){
+  save();$('#bkText').value=JSON.stringify(state,null,2);msg('');$('#bk').hidden=false;
+};
+$('#bkClose').onclick=function(){$('#bk').hidden=true};
+$('#bkCopy').onclick=function(){
+  var ta=$('#bkText');ta.focus();ta.select();
+  var done=function(){msg('Copiado.')};
+  var fallback=function(){
+    var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+    msg(ok?'Copiado.':'Não consegui copiar sozinho. Segure no texto, selecione tudo e copie.');
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(done,fallback)}
+  else fallback();
+};
+$('#bkLoad').onclick=function(){
+  var c=null;
+  try{c=clean(JSON.parse($('#bkText').value))}catch(e){}
+  if(!c){msg('Esse texto não é um backup válido. Cole o backup completo e tente de novo.');return}
+  state=c;save();render();$('#bk').hidden=true;
+};
+
+window.addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',function(){if(document.hidden)save()});
+
+render();
+})();
+</script>
+</body>
+</html>
