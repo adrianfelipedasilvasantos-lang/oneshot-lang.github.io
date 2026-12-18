@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha ficha</title>
+<style>
+:root{--bg:#0b1220;--panel:#121a2b;--line:#2a3652;--text:#e9e6dc;--muted:#8d97ab;--gold:#c8aa6e;--bad:#e07a6f}
+@media (prefers-color-scheme:light){:root{--bg:#f5f0e2;--panel:#fffaf0;--line:#d8cba8;--text:#1d2433;--muted:#6b6a5e;--gold:#8a6a1f;--bad:#b3392d}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:12px 12px 0}
+#name{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:var(--gold);font:600 24px/1.2 Palatino,"Palatino Linotype","Book Antiqua",Georgia,serif;padding:2px 0 8px;border-radius:0}
+#name::placeholder{color:var(--gold);opacity:.6}
+#tabs{display:flex;gap:2px;overflow-x:auto;padding:6px 8px 0;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tab{flex:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 10px;font:inherit;cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--gold);border-bottom-color:var(--gold);font-weight:600}
+.ghost{background:none;border:1px solid var(--line);color:var(--muted);padding:6px 10px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer}
+.ghost:hover:not(:disabled){color:var(--text);border-color:var(--muted)}
+.ghost:disabled{opacity:.4;cursor:default}
+textarea{flex:1;min-height:0;width:100%;margin:0;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;line-height:1.55;resize:none}
+#text{margin:10px 12px;width:calc(100% - 24px)}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+footer{display:flex;justify-content:space-between;align-items:center;padding:0 12px 10px;color:var(--muted);font-size:13px}
+#status.bad{color:var(--bad)}
+#bk{position:fixed;inset:0;z-index:5;background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:10px}
+#bk p{margin:0;color:var(--muted);font-size:13px}
+#bk .row{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<header><input id="name" aria-label="Nome do personagem" placeholder="NOME PERSONAGEM"></header>
+<nav id="tabs" aria-label="Seções da ficha"></nav>
+<textarea id="text" aria-label="Conteúdo da aba" spellcheck="false" placeholder="Escreva aqui…"></textarea>
+<footer><span id="status">Salvo</span><button id="open" class="ghost">Backup</button></footer>
+
+<section id="bk" hidden>
+  <p>Copie este texto para guardar sua ficha. Para restaurar, cole um backup aqui e toque em Restaurar.</p>
+  <textarea id="bkText" spellcheck="false"></textarea>
+  <div class="row">
+    <button id="bkCopy" class="ghost">Copiar</button>
+    <button id="bkLoad" class="ghost">Restaurar</button>
+    <button id="bkClose" class="ghost">Fechar</button>
+  </div>
+  <p id="bkMsg"></p>
+</section>
+
+<script>
+(function(){
+var KEY='ficha-rpg-v2';
+var $=function(s){return document.querySelector(s)};
+var T=function(title,text){return {title:title,text:text}};
+
+var NAMES=['Perfil','Status','Perícias de status','Perícias universais','Habilidades físicas','Habilidades mágicas','Armas','Itens','Anotações'];
+function defaults(){return {name:'',active:0,tabs:NAMES.map(function(n){return T(n,'')})}}
+
+function clean(s){
+  if(!s||!Array.isArray(s.tabs))return null;
+  var old=s.tabs.filter(function(t){return t&&typeof t==='object'});
+  if(!old.length)return null;
+  var tabs=NAMES.map(function(n,i){
+    var m=old.filter(function(t){return t.title===n})[0]||old[i];
+    return T(n,m&&m.text!=null?String(m.text):'');
+  });
+  var a=Number.isInteger(s.active)?Math.min(Math.max(s.active,0),tabs.length-1):0;
+  return {name:String(s.name==null?'':s.name),active:a,tabs:tabs};
+}
+function load(){
+  try{var c=clean(JSON.parse(localStorage.getItem(KEY)));if(c)return c}catch(e){}
+  return defaults();
+}
+
+var state=load(), timer;
+var st=$('#status');
+
+function setStatus(m,bad){st.textContent=m;st.className=bad?'bad':''}
+function save(){
+  clearTimeout(timer);
+  try{localStorage.setItem(KEY,JSON.stringify(state));setStatus('Salvo')}
+  catch(e){setStatus('Não foi possível salvar neste navegador. Use o Backup.',true)}
+}
+function queueSave(){setStatus('Salvando…');clearTimeout(timer);timer=setTimeout(save,400)}
+
+function render(){
+  var bar=$('#tabs');bar.innerHTML='';
+  state.tabs.forEach(function(t,i){
+    var b=document.createElement('button');
+    b.className='tab'+(i===state.active?' on':'');
+    b.textContent=t.title||'Sem nome';
+    if(i===state.active)b.setAttribute('aria-current','true');
+    b.onclick=function(){state.active=i;render();queueSave()};
+    bar.appendChild(b);
+  });
+  var cur=state.tabs[state.active];
+  $('#name').value=state.name;
+  $('#text').value=cur.text;
+  var on=bar.children[state.active];
+  if(on&&on.scrollIntoView)on.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+
+$('#name').oninput=function(e){state.name=e.target.value;queueSave()};
+$('#text').oninput=function(e){state.tabs[state.active].text=e.target.value;queueSave()};
+
+
+function msg(m){$('#bkMsg').textContent=m}
+$('#open').onclick=function(){
+  save();$('#bkText').value=JSON.stringify(state,null,2);msg('');$('#bk').hidden=false;
+};
+$('#bkClose').onclick=function(){$('#bk').hidden=true};
+$('#bkCopy').onclick=function(){
+  var ta=$('#bkText');ta.focus();ta.select();
+  var done=function(){msg('Copiado.')};
+  var fallback=function(){
+    var ok=false;try{ok=document.execCommand('copy')}catch(e){}
+    msg(ok?'Copiado.':'Não consegui copiar sozinho. Segure no texto, selecione tudo e copie.');
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(done,fallback)}
+  else fallback();
+};
+$('#bkLoad').onclick=function(){
+  var c=null;
+  try{c=clean(JSON.parse($('#bkText').value))}catch(e){}
+  if(!c){msg('Esse texto não é um backup válido. Cole o backup completo e tente de novo.');return}
+  state=c;save();render();$('#bk').hidden=true;
+};
+
+window.addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',function(){if(document.hidden)save()});
+
+render();
+})();
+</script>
+</body>
+</html>
